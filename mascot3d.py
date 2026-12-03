@@ -146,7 +146,7 @@ SCRIPT = r"""
   const holder = new THREE.Group(), tilt = new THREE.Group();
   tilt.add(animal.group);
   holder.add(tilt);
-  holder.scale.setScalar(1.45);
+  holder.scale.setScalar(1.05);   // medium size
   holder.rotation.y = -0.3;       // turned a little towards us, so we see it in 3D but still side-on
   scene.add(holder);
 
@@ -164,7 +164,7 @@ SCRIPT = r"""
     const e = Math.min(1, Math.max(0, 0.15 * (0.5 - 0.5 * Math.cos(Math.PI * t)) + 0.85 * t));   // gentle, steady pace
     tube.setDrawRange(0, Math.floor(tubeTotal * e / 6) * 6);
     const p = curve.getPointAt(e), ahead = curve.getPointAt(Math.min(e + 0.01, 1)), back = curve.getPointAt(Math.max(e - 0.01, 0));
-    holder.position.copy(p).add(new THREE.Vector3(0, animal.lift * 1.45, 0));
+    holder.position.copy(p).add(new THREE.Vector3(0, animal.lift * 1.05, 0));
     tilt.rotation.z = Math.atan2(ahead.y - back.y, ahead.x - back.x) * 0.3;   // lean a little into the slope
     animal.group.position.y = Math.abs(Math.sin(now / animal.speed)) * 0.18;  // bounce while running
     animal.legs.forEach(({ hip, phase }) => { hip.rotation.z = Math.sin(now / animal.speed + phase) * animal.swing; });
