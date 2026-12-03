@@ -39,8 +39,9 @@ TOOLS = {"calculate": calculate, "get_financials": get_financials, "search_repor
 
 
 # ---------- Part 2: The agent loop (think -> use tool -> answer) ----------
-def run_agent(question):
-    print(f"\n🙋 QUESTION: {question}")
+def run_agent(question, show=print):
+    """Answer a question. 'show' receives progress messages: print for the terminal, or the web page."""
+    show(f"🙋 QUESTION: {question}")
     messages = [
         {"role": "system", "content": "You are FinSight, a financial research assistant. NEVER guess numbers. "
                                       "Work one step at a time and call only ONE tool per step:\n"
@@ -61,21 +62,24 @@ def run_agent(question):
 
         # Did the AI decide to use a tool?
         if not response.message.tool_calls:
-            print(f"✅ FINAL ANSWER: {response.message.content}")
-            return
+            show(f"✅ FINAL ANSWER: {response.message.content}")
+            return response.message.content
 
         for call in response.message.tool_calls:
             name, args = call.function.name, call.function.arguments
-            print(f"🤔 AI decides: use the '{name}' tool with {args}")
+            show(f"🤔 AI decides: use the '{name}' tool with {args}")
             try:
                 result = TOOLS[name](**args)
             except Exception as error:  # a broken tool must never crash the agent
                 result = f"Tool error: {error}. Get the real numbers first, then try again."
-            print(f"🧮 Tool result: {result}")
+            show(f"🧮 Tool result: {result}")
             # Hand the result back to the AI so it can finish its answer
             messages.append({"role": "tool", "content": str(result), "tool_name": name})
 
+    return "Sorry, I couldn't finish that question in 5 steps. Please try asking it more simply."
 
-# ---------- Part 3: Try it ----------
-run_agent("What are Apple's main supply chain risks?")
-run_agent("How fast did Apple's revenue grow last year, and what risks did it warn about?")
+
+# ---------- Part 3: Try it (only when this file is run directly, not when app.py uses it) ----------
+if __name__ == "__main__":
+    run_agent("What are Apple's main supply chain risks?")
+    run_agent("How fast did Apple's revenue grow last year, and what risks did it warn about?")

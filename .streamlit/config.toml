@@ -1,0 +1,10 @@
+# The app's look: a dark finance-dashboard theme
+[theme]
+base = "dark"
+primaryColor = "#338ced"
+backgroundColor = "#0f1216"
+secondaryBackgroundColor = "#1a1f26"
+textColor = "#efefef"
+
+[browser]
+gatherUsageStats = false
