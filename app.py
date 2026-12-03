@@ -8,6 +8,7 @@ import streamlit as st
 import yfinance as yf
 
 import ai_backend
+import mascot
 from companies import (ALL, COUNTRIES, company_name, country_of, flag, is_us_sec, market_status, money, price,
                        quote, search, usd_rate, watchlist, world_overview, yearly_results)
 from finsight_agent import MODEL, ai_available, run_agent
@@ -238,6 +239,18 @@ if private:
 
 name = name or name_of(symbol)
 home = country_of(symbol)
+
+# ---------- Bull or bear: a short animation when a company is opened (plays once per company) ----------
+if st.session_state.get("mascot_shown") != symbol:
+    st.session_state["mascot_shown"] = symbol
+    try:
+        month = stock_prices(symbol, "1mo", "1d", stock_summary(symbol)["divide"]).dropna()
+        month_change = (month.iloc[-1] / month.iloc[0] - 1) * 100
+        kind = mascot.mood(month_change)
+        if kind:
+            st.markdown(mascot.animation_html(kind, short_name(name), month_change), unsafe_allow_html=True)
+    except Exception:
+        pass   # the animation is a nice extra; never let it break the page
 
 dashboard_tab, agent_tab = st.tabs(["📈 Live dashboard", "🤖 Ask FinSight"])
 
