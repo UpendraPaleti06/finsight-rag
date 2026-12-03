@@ -20,7 +20,7 @@ def mood(month_change_pct):
     return None
 
 
-def zigzag(kind, seed, steps=14):
+def zigzag(kind, seed, steps=9):
     """Points (x, y) from 0 to 100 that wiggle like a real price chart.
     Bull: bottom-left to top-right with small dips. Bear: top-left to bottom-right with small bounces."""
     rand = random.Random(seed)            # the same company always gets the same shape
@@ -28,9 +28,9 @@ def zigzag(kind, seed, steps=14):
     for i in range(steps + 1):
         x = i / steps * 100
         trend = 100 - x if kind == "bull" else x           # straight diagonal
-        wiggle = 0 if i in (0, steps) else rand.uniform(-3, 3) + (5 if i % 2 else -5)   # up-down-up-down
+        wiggle = 0 if i in (0, steps) else rand.uniform(-2, 2) + (4 if i % 2 else -4)   # gentle up-down
         if kind == "bear" and i % 4 == 3:
-            wiggle += 6                                    # sudden steep drops
+            wiggle += 4                                    # steeper drops
         points.append((x, max(0, min(100, trend + wiggle))))
     return points
 

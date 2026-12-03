@@ -7,7 +7,7 @@ import wave
 import numpy as np
 
 RATE = 22050          # samples per second
-BULL_LENGTH, BEAR_LENGTH = 5.0, 6.0   # seconds, the same as the animations
+BULL_LENGTH, BEAR_LENGTH = 7.0, 8.0   # seconds, the same as the animations
 
 
 def _lowpass(signal, cutoff):
@@ -67,7 +67,7 @@ def bull():
     total += _thumps(gallop, 80, rng, BULL_LENGTH) * 0.9
     snort = _lowpass(rng.normal(0, 1, int(0.3 * RATE)), 1500) * _envelope(int(0.3 * RATE), 0.02, 0.2)
     total[int(0.1 * RATE): int(0.1 * RATE) + len(snort)] += snort * 0.8
-    for when, low, high in ((0.7, 95, 135), (2.6, 110, 165)):                     # two bellows, each rising: up we go
+    for when, low, high in ((0.7, 95, 130), (3.0, 105, 150), (5.2, 115, 170)):   # three bellows, each higher: up we go
         bellow = _voice(1.6, low, high, roughness=22, rng=rng)
         total[int(when * RATE): int(when * RATE) + len(bellow)] += bellow * 0.7
     return _to_wav(total * _envelope(len(total), 0.01, 0.3))
@@ -77,7 +77,7 @@ def bear():
     rng = np.random.default_rng(11)
     total = np.zeros(int(BEAR_LENGTH * RATE))
     total += _thumps(np.arange(0.05, BEAR_LENGTH - 0.3, 0.7), 55, rng, BEAR_LENGTH) * 0.9   # slow, heavy steps
-    growl = _voice(5.0, 85, 40, roughness=31, rng=rng)                               # long falling growl: down we go
+    growl = _voice(7.2, 85, 40, roughness=31, rng=rng)                               # long falling growl: down we go
     total[int(0.15 * RATE): int(0.15 * RATE) + len(growl)] += growl
     return _to_wav(total * _envelope(len(total), 0.01, 0.3))
 

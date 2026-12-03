@@ -53,7 +53,7 @@ SCRIPT = r"""
   // ---------- 3D scene: camera, lights, shadows ----------
   const W = innerWidth, H = innerHeight;
   const renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true });
-  renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
+  renderer.setPixelRatio(Math.min(devicePixelRatio, 1.25));   // lighter work, smoother on older Macs
   renderer.setSize(W, H);
   renderer.shadowMap.enabled = true;
   renderer.domElement.style.cssText = "position:absolute;inset:0";
@@ -65,6 +65,7 @@ SCRIPT = r"""
   const sun = new THREE.DirectionalLight(0xffffff, 2.6);
   sun.position.set(4, 9, 7);
   sun.castShadow = true;
+  sun.shadow.mapSize.set(1024, 1024);
   scene.add(sun);
   const glowLight = new THREE.PointLight(COLOR, 40, 40);
   glowLight.position.set(-3, 2, 5);
@@ -74,10 +75,10 @@ SCRIPT = r"""
   const viewH = 2 * Math.tan(THREE.MathUtils.degToRad(22.5)) * 12, viewW = viewH * W / H;
   const points = POINTS.map(([x, y], i) =>
     new THREE.Vector3((x / 100 - 0.5) * viewW * 0.86, (0.5 - y / 100) * viewH * 0.7 - 0.4, Math.sin(i * 0.8) * 1.3));
-  const curve = new THREE.CatmullRomCurve3(points, false, "catmullrom", 0.15);
-  const tube = new THREE.TubeGeometry(curve, 400, 0.1, 14, false);
+  const curve = new THREE.CatmullRomCurve3(points, false, "centripetal");   // smooth curves, no sharp corners
+  const tube = new THREE.TubeGeometry(curve, 500, 0.045, 12, false);   // a thin line
   scene.add(new THREE.Mesh(tube, new THREE.MeshStandardMaterial({ color: COLOR, emissive: COLOR,
-    emissiveIntensity: 1.8, roughness: 0.25 })));
+    emissiveIntensity: 0.9, roughness: 0.4, transparent: true, opacity: 0.9 })));
   const tubeTotal = tube.index.count;
   tube.setDrawRange(0, 0);
   const floor = new THREE.Mesh(new THREE.PlaneGeometry(80, 80), new THREE.ShadowMaterial({ opacity: 0.4 }));
@@ -103,30 +104,34 @@ SCRIPT = r"""
   }
   function makeBull() {
     const g = new THREE.Group();
-    const bronze = new THREE.MeshStandardMaterial({ color: 0xb8742f, metalness: 0.55, roughness: 0.32 });
-    const dark = new THREE.MeshStandardMaterial({ color: 0x4a2c12, roughness: 0.5 });
-    const ivory = new THREE.MeshStandardMaterial({ color: 0xf2e6cc, roughness: 0.35 });
+    const bronze = new THREE.MeshStandardMaterial({ color: 0x3b2618, metalness: 0.05, roughness: 0.88 });   // dark, rough hide
+    const dark = new THREE.MeshStandardMaterial({ color: 0x140c07, roughness: 0.7 });
+    const ivory = new THREE.MeshStandardMaterial({ color: 0xd9c9a3, roughness: 0.6 });
     g.add(part(ball, bronze, 0, 0, 0, 1.6, 0.85, 0.75));               // body
-    g.add(part(ball, bronze, 0.75, 0.42, 0, 0.85, 0.62, 0.72));       // shoulder hump
+    g.add(part(ball, bronze, 0.75, 0.48, 0, 0.95, 0.72, 0.8));        // big shoulder hump
+    g.add(part(ball, bronze, 1.15, 0.05, 0, 0.7, 0.65, 0.7));         // thick neck and chest
+    g.add(part(ball, bronze, -1.0, 0.15, 0, 0.75, 0.7, 0.72));        // strong hindquarters
     g.add(part(ball, bronze, 1.6, -0.02, 0, 0.55, 0.48, 0.44));       // head, lowered to charge
     g.add(part(ball, dark, 2.0, -0.24, 0, 0.3, 0.26, 0.3));           // snout
     for (const s of [1, -1]) {
-      const horn = part(new THREE.ConeGeometry(0.11, 1.0, 14), ivory, 1.72, 0.45, 0.42 * s);
+      const horn = part(new THREE.ConeGeometry(0.12, 1.25, 14), ivory, 1.72, 0.45, 0.45 * s);
       horn.rotation.set(0.8 * s, 0, -0.9); g.add(horn);                // big horns, pointing forward
       g.add(part(ball, dark, 1.95, 0.12, 0.22 * s, 0.07, 0.07, 0.07)); // eyes
     }
     const tail = part(new THREE.CylinderGeometry(0.04, 0.03, 0.9, 8), bronze, -1.65, 0.1, 0);
     tail.rotation.z = 0.9; g.add(tail);
     g.add(part(ball, dark, -1.95, -0.25, 0, 0.12, 0.16, 0.12));       // tail tuft
-    const l = legs(g, bronze, 0.14, 1.0, [[1.0, 0.38], [1.0, -0.38], [-1.0, 0.38], [-1.0, -0.38]]);
+    const l = legs(g, bronze, 0.19, 1.0, [[1.0, 0.38], [1.0, -0.38], [-1.0, 0.38], [-1.0, -0.38]]);
+    l.forEach(({ hip }) => hip.add(part(new THREE.CylinderGeometry(0.17, 0.2, 0.16, 12), dark, 0, -1.02, 0)));   // hooves
     return { group: g, lift: 1.25, speed: 90, swing: 0.5, legs: l };
   }
   function makeBear() {
     const g = new THREE.Group();
-    const fur = new THREE.MeshStandardMaterial({ color: 0x5b3a1e, roughness: 0.92 });
-    const tan = new THREE.MeshStandardMaterial({ color: 0xc69a6b, roughness: 0.85 });
+    const fur = new THREE.MeshStandardMaterial({ color: 0x2e1c0f, roughness: 0.97 });   // dark, rough grizzly fur
+    const tan = new THREE.MeshStandardMaterial({ color: 0x8a6a4a, roughness: 0.9 });
     const black = new THREE.MeshStandardMaterial({ color: 0x111111, roughness: 0.3 });
-    g.add(part(ball, fur, 0, 0.05, 0, 1.35, 1.0, 0.92));               // round body
+    g.add(part(ball, fur, 0, 0.05, 0, 1.35, 1.0, 0.92));               // heavy body
+    g.add(part(ball, fur, 0.55, 0.55, 0, 0.8, 0.6, 0.75));            // grizzly shoulder hump
     g.add(part(ball, fur, 1.3, 0.55, 0, 0.62, 0.6, 0.6));             // head
     g.add(part(ball, tan, 1.82, 0.42, 0, 0.32, 0.24, 0.3));           // snout
     g.add(part(ball, black, 2.1, 0.48, 0, 0.08, 0.07, 0.09));         // nose
@@ -141,7 +146,7 @@ SCRIPT = r"""
   const holder = new THREE.Group(), tilt = new THREE.Group();
   tilt.add(animal.group);
   holder.add(tilt);
-  holder.scale.setScalar(0.85);
+  holder.scale.setScalar(1.45);
   holder.rotation.y = -0.3;       // turned a little towards us, so we see it in 3D but still side-on
   scene.add(holder);
 
@@ -152,14 +157,14 @@ SCRIPT = r"""
   scene.add(new THREE.Points(sparkGeo, new THREE.PointsMaterial({ color: COLOR, size: 0.09, transparent: true, opacity: 0.9 })));
   let next = 0;
 
-  // ---------- Animation: 5 seconds for the bull, 6 for the bear ----------
-  const DURATION = BULL ? 5000 : 6000, start = performance.now();   // the bear goes slowly
+  // ---------- Animation: 7 seconds for the bull, 8 for the bear ----------
+  const DURATION = BULL ? 7000 : 8000, start = performance.now();   // slow: 7 s bull, 8 s bear
   function frame(now) {
     const t = Math.min((now - start) / DURATION, 1);
-    const e = t < 0.5 ? 2 * t * t : 1 - Math.pow(-2 * t + 2, 2) / 2;      // smooth start and stop
+    const e = Math.min(1, Math.max(0, 0.15 * (0.5 - 0.5 * Math.cos(Math.PI * t)) + 0.85 * t));   // gentle, steady pace
     tube.setDrawRange(0, Math.floor(tubeTotal * e / 6) * 6);
     const p = curve.getPointAt(e), ahead = curve.getPointAt(Math.min(e + 0.01, 1)), back = curve.getPointAt(Math.max(e - 0.01, 0));
-    holder.position.copy(p).add(new THREE.Vector3(0, animal.lift * 0.85, 0));
+    holder.position.copy(p).add(new THREE.Vector3(0, animal.lift * 1.45, 0));
     tilt.rotation.z = Math.atan2(ahead.y - back.y, ahead.x - back.x) * 0.3;   // lean a little into the slope
     animal.group.position.y = Math.abs(Math.sin(now / animal.speed)) * 0.18;  // bounce while running
     animal.legs.forEach(({ hip, phase }) => { hip.rotation.z = Math.sin(now / animal.speed + phase) * animal.swing; });
