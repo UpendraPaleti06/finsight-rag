@@ -17,7 +17,7 @@ st.set_page_config(page_title="FinSight", page_icon="📊", layout="wide")
 
 # ---------- Colours (from a colour-blind-safe chart palette, dark mode) ----------
 BLUE, ORANGE, RED = "#338ced", "#e76624", "#eb6263"
-GRID, MUTED = "rgba(255,255,255,0.08)", "#9c9c9c"
+GRID, MUTED = "rgba(255,255,255,0.12)", "#D9D9D9"
 
 # ---------- A little CSS for the eye-catching header and cards ----------
 st.markdown(f"""
@@ -27,41 +27,41 @@ html, body, .stApp, .stMarkdown, p, h1, h2, h3, h4, label, button, input, textar
        font-family: 'Inter', system-ui, sans-serif !important;}}
 h3 {{font-weight: 700 !important; letter-spacing: -0.01em;}}
 .news-head {{display: flex; align-items: baseline; gap: .6rem; margin: 1.6rem 0 .2rem;}}
-.news-head .t {{margin: 0; font-size: 1.7rem; color: #efefef; font-weight: 800; letter-spacing: -0.02em;}}
-.news-head span {{color: #9c9c9c; font-size: .9rem;}}
-.label {{font-size: .74rem; font-weight: 700; letter-spacing: .08em; text-transform: uppercase; color: #9c9c9c;
+.news-head .t {{margin: 0; font-size: 1.7rem; color: #FFFFFF; font-weight: 800; letter-spacing: -0.02em;}}
+.news-head span {{color: #D9D9D9; font-size: .9rem;}}
+.label {{font-size: .74rem; font-weight: 700; letter-spacing: .08em; text-transform: uppercase; color: #D9D9D9;
        margin: 1.1rem 0 .5rem;}}
 .moodbar {{display: flex; gap: 2px; height: 12px; border-radius: 999px; overflow: hidden; margin: .4rem 0 .5rem;}}
 .moodbar div {{height: 100%;}}
-.legend {{display: flex; gap: 1.2rem; font-size: .85rem; color: #c9d4e3; flex-wrap: wrap;}}
-.legend b {{font-weight: 700; color: #efefef;}}
+.legend {{display: flex; gap: 1.2rem; font-size: .85rem; color: #F2F2F2; flex-wrap: wrap;}}
+.legend b {{font-weight: 700; color: #FFFFFF;}}
 .dot {{display: inline-block; width: 9px; height: 9px; border-radius: 50%; margin-right: 6px;}}
 .grid {{display: grid; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); gap: 12px;}}
-.card {{background: #1a1f26; border: 1px solid rgba(255,255,255,0.07); border-left: 4px solid var(--edge);
+.card {{background: #141414; border: 1px solid rgba(255,255,255,0.07); border-left: 4px solid var(--edge);
        border-radius: 12px; padding: 14px 16px; transition: transform .15s ease, border-color .15s ease;}}
 .card:hover {{transform: translateY(-2px); border-color: rgba(255,255,255,0.18);}}
 .card.row {{padding: 10px 14px; margin-bottom: 8px;}}
-.card a {{color: #efefef !important; text-decoration: none !important; font-weight: 600; font-size: 1rem;
+.card a {{color: #FFFFFF !important; text-decoration: none !important; font-weight: 600; font-size: 1rem;
        line-height: 1.4;}}
 .card.big a {{font-size: 1.06rem;}}
 .card a:hover {{color: #9dc8f7 !important;}}
-.meta {{color: #9c9c9c; font-size: .8rem; margin-top: 6px;}}
+.meta {{color: #D9D9D9; font-size: .8rem; margin-top: 6px;}}
 .chip {{display: inline-block; font-size: .68rem; font-weight: 700; padding: 2px 9px; border-radius: 999px;
        background: rgba(51,140,237,0.15); color: #9dc8f7; margin: 0 6px 6px 0; letter-spacing: .04em;
        text-transform: uppercase;}}
 .hero {{padding: 1.4rem 1.6rem; border-radius: 16px; margin-bottom: 1rem;
-       background: linear-gradient(120deg, #13315c 0%, #1b1f26 55%, #3a1f12 100%);
+       background: linear-gradient(120deg, #0B2A55 0%, #000000 55%, #2A1408 100%);
        border: 1px solid rgba(255,255,255,0.08);}}
 .hero h1 {{margin: 0; font-size: 2.1rem;}}
-.hero p {{margin: .3rem 0 0; color: #c9d4e3;}}
+.hero p {{margin: .3rem 0 0; color: #F2F2F2;}}
 .flags {{margin-top: .6rem; font-size: 1.15rem; letter-spacing: 3px; opacity: .9;}}
-div[data-testid="stMetric"] {{background: #1a1f26; border: 1px solid rgba(255,255,255,0.07);
+div[data-testid="stMetric"] {{background: #141414; border: 1px solid rgba(255,255,255,0.07);
        border-radius: 14px; padding: .9rem 1rem;}}
 .live, .closed {{display: inline-block; width: 9px; height: 9px; border-radius: 50%; margin-right: 6px;}}
 .live {{background: #0aac23; animation: pulse 1.6s infinite;}}
 .closed {{background: #6b6b6b;}}
 @keyframes pulse {{0% {{opacity: 1}} 50% {{opacity: .25}} 100% {{opacity: 1}}}}
-.private {{background: #1a1f26; border: 1px solid rgba(255,255,255,0.07); border-radius: 14px; padding: 1.2rem;}}
+.private {{background: #141414; border: 1px solid rgba(255,255,255,0.07); border-radius: 14px; padding: 1.2rem;}}
 </style>
 <div class="hero">
   <h1>📊 FinSight</h1>
@@ -167,7 +167,7 @@ def style(fig, height=340):
     """One consistent, quiet chart style: thin grid, no clutter, hover tooltips."""
     fig.update_layout(height=height, margin=dict(l=10, r=10, t=10, b=10), template="plotly_dark",
                       paper_bgcolor="rgba(0,0,0,0)", plot_bgcolor="rgba(0,0,0,0)",
-                      font=dict(color="#efefef"), hovermode="x unified", barcornerradius=4,
+                      font=dict(color="#FFFFFF"), hovermode="x unified", barcornerradius=4,
                       legend=dict(orientation="h", y=1.08, x=0, bgcolor="rgba(0,0,0,0)"))
     fig.update_xaxes(showgrid=False, color=MUTED)
     fig.update_yaxes(gridcolor=GRID, color=MUTED, zeroline=True, zerolinecolor=GRID)
@@ -184,8 +184,9 @@ with st.expander("🌍 Today's world markets and the US dollar", expanded=True):
         st.caption("How much 1 US dollar buys, and how the dollar moved over the past year "
                    "(arrow up: the dollar got stronger).")
         for col, (label, code, rate, change) in zip(st.columns(len(currencies)), currencies):
-            col.metric(f"{label} ({code})", f"{rate:,.2f}", f"{change:+.1f}% in 1 year", delta_color="off",
-                       help=f"1 US dollar buys {rate:,.2f} {code}. Over the past year the dollar got {strength(change)}.")
+            col.metric(f"{label.split()[0]} {code}", f"{rate:,.2f}", f"{change:+.1f}% in 1 year", delta_color="off",
+                       help=f"{label.split(' ', 1)[1]}: 1 US dollar buys {rate:,.2f} {code}. "
+                            f"Over the past year the dollar got {strength(change)}.")
 
 # ---------- Pick a country, then a company (or search by name) ----------
 country_col, search_col = st.columns([2, 3])
