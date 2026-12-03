@@ -7,7 +7,7 @@ import wave
 import numpy as np
 
 RATE = 22050          # samples per second
-LENGTH = 2.4          # seconds, the same as the animation
+BULL_LENGTH, BEAR_LENGTH = 5.0, 6.0   # seconds, the same as the animations
 
 
 def _lowpass(signal, cutoff):
@@ -38,9 +38,9 @@ def _voice(duration, start_hz, end_hz, roughness, rng):
     return (tone * wobble + breath) * _envelope(len(t), 0.08, 0.25)
 
 
-def _thumps(times, pitch, rng):
+def _thumps(times, pitch, rng, length):
     """Heavy footsteps or hooves: short low 'thud' sounds at the given times."""
-    out = np.zeros(int(LENGTH * RATE))
+    out = np.zeros(int(length * RATE))
     t = np.arange(int(0.12 * RATE)) / RATE
     thud = np.sin(2 * np.pi * pitch * t) * np.exp(-t * 35) + _lowpass(rng.normal(0, 1, len(t)), 400) * np.exp(-t * 60)
     for when in times:
@@ -62,21 +62,22 @@ def _to_wav(signal):
 
 def bull():
     rng = np.random.default_rng(7)
-    total = np.zeros(int(LENGTH * RATE))
-    gallop = [s + d for s in np.arange(0.0, 2.2, 0.36) for d in (0, 0.09, 0.18)]   # da-da-dum, da-da-dum
-    total += _thumps(gallop, 80, rng) * 0.9
+    total = np.zeros(int(BULL_LENGTH * RATE))
+    gallop = [s + d for s in np.arange(0.0, BULL_LENGTH - 0.3, 0.42) for d in (0, 0.1, 0.2)]   # da-da-dum, da-da-dum
+    total += _thumps(gallop, 80, rng, BULL_LENGTH) * 0.9
     snort = _lowpass(rng.normal(0, 1, int(0.3 * RATE)), 1500) * _envelope(int(0.3 * RATE), 0.02, 0.2)
     total[int(0.1 * RATE): int(0.1 * RATE) + len(snort)] += snort * 0.8
-    bellow = _voice(1.3, 95, 150, roughness=22, rng=rng)                            # rising pitch: up we go
-    total[int(0.6 * RATE): int(0.6 * RATE) + len(bellow)] += bellow * 0.7
+    for when, low, high in ((0.7, 95, 135), (2.6, 110, 165)):                     # two bellows, each rising: up we go
+        bellow = _voice(1.6, low, high, roughness=22, rng=rng)
+        total[int(when * RATE): int(when * RATE) + len(bellow)] += bellow * 0.7
     return _to_wav(total * _envelope(len(total), 0.01, 0.3))
 
 
 def bear():
     rng = np.random.default_rng(11)
-    total = np.zeros(int(LENGTH * RATE))
-    total += _thumps(np.arange(0.05, 2.2, 0.45), 55, rng) * 0.9                      # slow, heavy steps
-    growl = _voice(2.0, 85, 45, roughness=31, rng=rng)                               # falling pitch: down we go
+    total = np.zeros(int(BEAR_LENGTH * RATE))
+    total += _thumps(np.arange(0.05, BEAR_LENGTH - 0.3, 0.7), 55, rng, BEAR_LENGTH) * 0.9   # slow, heavy steps
+    growl = _voice(5.0, 85, 40, roughness=31, rng=rng)                               # long falling growl: down we go
     total[int(0.15 * RATE): int(0.15 * RATE) + len(growl)] += growl
     return _to_wav(total * _envelope(len(total), 0.01, 0.3))
 

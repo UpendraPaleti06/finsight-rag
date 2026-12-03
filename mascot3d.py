@@ -119,7 +119,7 @@ SCRIPT = r"""
     tail.rotation.z = 0.9; g.add(tail);
     g.add(part(ball, dark, -1.95, -0.25, 0, 0.12, 0.16, 0.12));       // tail tuft
     const l = legs(g, bronze, 0.14, 1.0, [[1.0, 0.38], [1.0, -0.38], [-1.0, 0.38], [-1.0, -0.38]]);
-    return { group: g, lift: 1.25, speed: 65, swing: 0.5, legs: l };
+    return { group: g, lift: 1.25, speed: 90, swing: 0.5, legs: l };
   }
   function makeBear() {
     const g = new THREE.Group();
@@ -135,7 +135,7 @@ SCRIPT = r"""
       g.add(part(ball, black, 1.75, 0.72, 0.24 * s, 0.07, 0.07, 0.07)); // eyes
     }
     const l = legs(g, fur, 0.24, 0.85, [[0.8, 0.45], [0.8, -0.45], [-0.75, 0.45], [-0.75, -0.45]]);
-    return { group: g, lift: 1.15, speed: 120, swing: 0.35, legs: l };
+    return { group: g, lift: 1.15, speed: 220, swing: 0.35, legs: l };
   }
   const animal = BULL ? makeBull() : makeBear();
   const holder = new THREE.Group(), tilt = new THREE.Group();
@@ -152,8 +152,8 @@ SCRIPT = r"""
   scene.add(new THREE.Points(sparkGeo, new THREE.PointsMaterial({ color: COLOR, size: 0.09, transparent: true, opacity: 0.9 })));
   let next = 0;
 
-  // ---------- Animation: about 2.6 seconds along the tube ----------
-  const DURATION = 2600, start = performance.now();
+  // ---------- Animation: 5 seconds for the bull, 6 for the bear ----------
+  const DURATION = BULL ? 5000 : 6000, start = performance.now();   // the bear goes slowly
   function frame(now) {
     const t = Math.min((now - start) / DURATION, 1);
     const e = t < 0.5 ? 2 * t * t : 1 - Math.pow(-2 * t + 2, 2) / 2;      // smooth start and stop
