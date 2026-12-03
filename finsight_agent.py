@@ -1,5 +1,6 @@
 # finsight_agent.py - FinSight Agent: an AI agent with calculator, SEC data and report-search tools
 import ai_backend
+from predictor import describe as describe_outlook
 from reports import search_reports    # Step 4: our third tool searches annual reports (RAG)
 from sec_data import get_financials   # Step 3: our second tool lives in sec_data.py
 
@@ -38,8 +39,29 @@ def calculate(a: float, b: float, operation: str) -> float:
     return f"Unknown operation: {operation}"
 
 
+def short_term_outlook(ticker: str) -> str:
+    """
+    Live short-term outlook for a share price: rise, drop or steady for the next minute, next hour and
+    next trading day, with the chance of a rise, the likely price range and how accurate the method was in tests.
+    Use this for ANY question about what a share price will do soon (next second, minute, hour, day, tomorrow).
+
+    Args:
+        ticker: The Yahoo Finance symbol, for example "NVDA" for Nvidia, "2330.TW" for TSMC in Taiwan, "RELIANCE.NS"
+
+    Returns:
+        The outlook for each time frame, in plain text
+    """
+    from companies import quote
+    try:
+        divide = quote(ticker)["divide"]
+    except Exception:
+        divide = 1.0
+    return describe_outlook(ticker, divide)
+
+
 # A "toolbox": tool name -> the function that does the work
-TOOLS = {"calculate": calculate, "get_financials": get_financials, "search_reports": search_reports}
+TOOLS = {"calculate": calculate, "get_financials": get_financials, "search_reports": search_reports,
+         "short_term_outlook": short_term_outlook}
 
 
 # ---------- Part 2: The agent loop (think -> use tool -> answer) ----------
@@ -53,14 +75,18 @@ def run_agent(question, show=print):
                                       "get_financials.\n"
                                       "2. THEN, if maths is needed, call calculate using the exact numbers from step 1.\n"
                                       "3. For written topics (risks, strategy, products, competition), call search_reports.\n"
-                                      "4. Finally answer in plain words. Cite passages like [1] and say numbers come "
+                                      "4. For what a share price may do soon (next second, minute, hour or day), call "
+                                      "short_term_outlook and answer clearly: Rise, Drop or Steady with the chance, "
+                                      "the likely range and the tested accuracy. Say plainly these are statistics, "
+                                      "not promises, and that seconds can't be predicted.\n"
+                                      "5. Finally answer in plain words. Cite passages like [1] and say numbers come "
                                       "from SEC 10-K filings. Only use facts the tools gave you."},
         {"role": "user", "content": question},
     ]
 
     for step in range(5):  # safety limit: at most 5 rounds
         # Ask the AI. We also show it the toolbox, so it knows the calculator exists.
-        reply, text, calls = ai_backend.chat(messages, tools=[calculate, get_financials, search_reports])
+        reply, text, calls = ai_backend.chat(messages, tools=[calculate, get_financials, search_reports, short_term_outlook])
         messages.append(reply)
 
         # Did the AI decide to use a tool?

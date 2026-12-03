@@ -12,6 +12,7 @@ from companies import (ALL, COUNTRIES, company_name, country_of, flag, is_us_sec
                        quote, search, usd_rate, watchlist, world_overview, yearly_results)
 from finsight_agent import MODEL, ai_available, run_agent
 from news import ago, ai_brief, big_moves, highlights, short_name, timeline
+from predictor import outlook as short_outlook
 
 st.set_page_config(page_title="FinSight", page_icon="📊", layout="wide")
 
@@ -120,6 +121,11 @@ def world():
 @st.cache_data(ttl=900)
 def dollar(currency):
     return usd_rate(currency)
+
+
+@st.cache_data(ttl=60)           # short-term outlook: recalculated at most once a minute
+def short_term(symbol, divide):
+    return short_outlook(symbol, divide)
 
 
 @st.cache_data(ttl=3600, show_spinner=False)
@@ -288,6 +294,55 @@ with dashboard_tab:
         st.plotly_chart(style(fig), width="stretch")
 
     live_stock()
+
+    # ---------- Live short-term outlook: next minute, next hour, next trading day ----------
+    st.markdown("### ⏱️ Live outlook · next minute, next hour, next trading day")
+
+    @st.fragment(run_every="1m")   # recalculated every minute
+    def live_outlook():
+        market_open, now, _ = market_status(symbol)
+        try:
+            divide = stock_summary(symbol)["divide"]
+            o = short_term(symbol, divide)
+        except Exception:
+            st.info("The live outlook isn't available for this company right now.")
+            return
+        look = {"Rise": ("#0aac23", "▲ Rise"), "Drop": ("#dc3c3d", "▼ Drop"), "Steady": ("#9c9c9c", "● Steady")}
+        names = {"minute": "Next minute", "hour": "Next hour", "day": "Next trading day"}
+        cards = []
+        for key, title in names.items():
+            r = o.get(key)
+            if not r:
+                cards.append(f"<div class='card' style='--edge:#4a4f57'><b>{title}</b><div class='meta'>"
+                             f"Not enough price history yet.</div></div>")
+                continue
+            color, word = look[r["call"]]
+            cards.append(
+                f"<div class='card' style='--edge:{color}'><div class='label' style='margin:0'>{title}</div>"
+                f"<div style='font-size:1.9rem;font-weight:800;color:{color}'>{word}</div>"
+                f"<div style='font-size:1.05rem'><b>{r['chance_up'] * 100:.0f}%</b> chance of a rise · "
+                f"<b>{100 - r['chance_up'] * 100:.0f}%</b> chance of a fall</div>"
+                f"<div class='meta'>Likely range {r['low']:,.2f} to {r['high']:,.2f} · recent momentum {r['momentum']}</div>"
+                f"<div class='meta'>Tested on past data: right <b>{r['accuracy'] * 100:.0f}%</b> of the time · "
+                f"based on {r['data_used']}{' (since ' + r['since'] + ')' if key == 'day' else ''}</div></div>")
+        st.markdown(f"<div class='grid'>{''.join(cards)}</div>", unsafe_allow_html=True)
+        status = ("🟢 Market open: the next-minute outlook updates every minute." if market_open else
+                  "⚪ Market closed: the next-minute and next-hour outlooks apply when trading starts again.")
+        st.caption(f"{status} Last updated {now:%I:%M %p} {home} time.")
+        with st.expander("How this works, and why nobody can promise the next minute"):
+            st.markdown(
+                "- **How:** for each time frame, we look at the recent direction (momentum) and count what happened "
+                "*next* every time the company's price looked like this in its own history.\n"
+                "- **Steady** means the chance is between 47% and 53%: too close to call.\n"
+                "- **Tested on past data:** we hide the most recent fifth of the history, predict it, and count how "
+                "often the prediction was right. 50% is a coin toss.\n"
+                "- **Very short time frames** can test well because prices bounce between buyers' and sellers' "
+                "prices. That pattern rarely makes money after trading costs.\n"
+                "- **Seconds:** free price data stops at one-minute steps, and second-by-second moves are noise, "
+                "so we don't pretend to predict them.\n"
+                "- These are statistics, not promises. Not investment advice.")
+
+    live_outlook()
 
     # Company growth from annual reports
     table, cur, source = growth_table(symbol)
@@ -477,14 +532,16 @@ with agent_tab:
   else:
     us_listed = is_us_sec(symbol)
     if not us_listed:
-        st.info(f"{flag(home)} The AI analyst currently reads **US SEC filings** only. Reports from other countries "
-                "are coming next. You can still ask about any US company here.")
-    st.caption(f"Answers use official SEC filings (running {ai_backend.model_label()}).")
+        st.info(f"{flag(home)} Live outlook questions work for every company. Annual report questions use "
+                "**US SEC filings**, so they work for US companies only for now.")
+    st.caption(f"Answers use live price history and official SEC filings (running {ai_backend.model_label()}).")
     if "chat" not in st.session_state:
         st.session_state.chat = []
 
-    examples = ([f"How fast did {symbol}'s revenue grow last year?", f"What are {symbol}'s main risks?"]
-                if us_listed else ["How fast did Apple's revenue grow last year?", "What are Nvidia's main risks?"])
+    examples = ([f"What will {symbol} do in the next minute and the next hour?",
+                 f"How fast did {symbol}'s revenue grow last year?", f"What are {symbol}'s main risks?"]
+                if us_listed else [f"What will {symbol} do in the next minute and the next hour?",
+                                   "How fast did Apple's revenue grow last year?", "What are Nvidia's main risks?"])
     clicked = None
     for col, example in zip(st.columns(len(examples)), examples):
         if col.button(example, width="stretch"):
@@ -494,7 +551,7 @@ with agent_tab:
         with st.chat_message(role):
             st.markdown(text)
 
-    question = st.chat_input("Ask about any US company…") or clicked
+    question = st.chat_input("Ask about any company, e.g. what will Nvidia do in the next minute?") or clicked
     if question:
         st.session_state.chat.append(("user", question))
         with st.chat_message("user"):
