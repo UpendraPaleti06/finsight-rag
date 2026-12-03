@@ -1,6 +1,7 @@
-# agent.py - Step 2: a tiny AI agent that can use a calculator tool
+# finsight_agent.py - FinSight Agent: an AI agent with calculator, SEC data and report-search tools
 import ollama
 
+from reports import search_reports    # Step 4: our third tool searches annual reports (RAG)
 from sec_data import get_financials   # Step 3: our second tool lives in sec_data.py
 
 MODEL = "qwen2.5:3b"   # tested: much better at using tools than llama3.2 (same size)
@@ -34,7 +35,7 @@ def calculate(a: float, b: float, operation: str) -> float:
 
 
 # A "toolbox": tool name -> the function that does the work
-TOOLS = {"calculate": calculate, "get_financials": get_financials}
+TOOLS = {"calculate": calculate, "get_financials": get_financials, "search_reports": search_reports}
 
 
 # ---------- Part 2: The agent loop (think -> use tool -> answer) ----------
@@ -46,14 +47,16 @@ def run_agent(question):
                                       "1. If the question is about a company's revenue or net income, FIRST call "
                                       "get_financials.\n"
                                       "2. THEN, if maths is needed, call calculate using the exact numbers from step 1.\n"
-                                      "3. Finally answer in plain words and say the numbers come from SEC 10-K filings."},
+                                      "3. For written topics (risks, strategy, products, competition), call search_reports.\n"
+                                      "4. Finally answer in plain words. Cite passages like [1] and say numbers come "
+                                      "from SEC 10-K filings. Only use facts the tools gave you."},
         {"role": "user", "content": question},
     ]
 
     for step in range(5):  # safety limit: at most 5 rounds
         # Ask the AI. We also show it the toolbox, so it knows the calculator exists.
         response = ollama.chat(model=MODEL, messages=messages,
-                               tools=[calculate, get_financials], keep_alive="1h")
+                               tools=[calculate, get_financials, search_reports], keep_alive="1h")
         messages.append(response.message)
 
         # Did the AI decide to use a tool?
@@ -74,5 +77,5 @@ def run_agent(question):
 
 
 # ---------- Part 3: Try it ----------
-run_agent("What was Apple's revenue in its latest fiscal year?")
-run_agent("By what percent did Microsoft's net income grow between its last two fiscal years?")
+run_agent("What are Apple's main supply chain risks?")
+run_agent("How fast did Apple's revenue grow last year, and what risks did it warn about?")
