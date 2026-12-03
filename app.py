@@ -11,6 +11,7 @@ import yfinance as yf
 
 import ai_backend
 import mascot
+import mascot3d
 import sounds
 from companies import (ALL, COUNTRIES, company_name, country_of, flag, is_us_sec, market_status, money, price,
                        quote, search, usd_rate, watchlist, world_overview, yearly_results)
@@ -260,13 +261,11 @@ if st.session_state.get("mascot_shown") != symbol:
         month_change = (month.iloc[-1] / month.iloc[0] - 1) * 100
         kind = mascot.mood(month_change)
         if kind:
-            st.markdown(mascot.animation_html(kind, short_name(name), month_change, seed=symbol),
-                        unsafe_allow_html=True)
-            if sound_on:
-                # Play the sound right away. Browsers allow this because the visitor just clicked to pick the company.
-                # The time number makes each script new, so it runs again for the next company.
-                st.html(f"<script>/* {time.time_ns()} */ new Audio('{mascot_sound(kind)}').play().catch(() => {{}});"
-                        "</script>", unsafe_allow_javascript=True)
+            # The 3D animation (and its sound) runs as a small script in the visitor's browser.
+            # The time number makes each script new, so it plays again for the next company.
+            st.html(mascot3d.animation_html(kind, short_name(name), month_change, seed=symbol,
+                                            sound_url=mascot_sound(kind) if sound_on else "",
+                                            uid=str(time.time_ns())), unsafe_allow_javascript=True)
     except Exception:
         pass   # the animation is a nice extra; never let it break the page
 
