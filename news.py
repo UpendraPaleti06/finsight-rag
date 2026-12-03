@@ -4,7 +4,7 @@ import xml.etree.ElementTree as ET
 from datetime import datetime, timezone
 from email.utils import parsedate_to_datetime
 
-import ollama
+import ai_backend
 import requests
 
 WINDOWS = [("1h", "⏱️ Last hour", 1), ("1d", "🕐 1–24 hours ago", 24), ("7d", "📅 1–7 days ago", 24 * 7),
@@ -146,8 +146,7 @@ def ai_brief(company, groups, model):
               "- Keep the headline's certainty: 'faces scrutiny' is NOT 'was found guilty'; keep words like 'reportedly'.\n"
               "- Merge headlines about the same event into one bullet.\n"
               "- No opinions, no advice, no 'good' or 'bad' judgements.")
-    response = ollama.chat(model=model, messages=[{"role": "user", "content": prompt}], keep_alive="1h")
-    return response.message.content
+    return ai_backend.ask(prompt)
 
 
 if __name__ == "__main__":

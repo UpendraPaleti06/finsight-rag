@@ -1,18 +1,14 @@
 # finsight_agent.py - FinSight Agent: an AI agent with calculator, SEC data and report-search tools
-import ollama
-
+import ai_backend
 from reports import search_reports    # Step 4: our third tool searches annual reports (RAG)
 from sec_data import get_financials   # Step 3: our second tool lives in sec_data.py
 
 def ai_available():
-    """True when Ollama is running on this computer. It isn't on the free website, so AI features switch off there."""
-    try:
-        return any(m.model.startswith(MODEL) for m in ollama.list().models)
-    except Exception:
-        return False
+    """True when an AI can answer: Groq on the website, or Ollama on this computer."""
+    return ai_backend.available()
 
 
-MODEL = "qwen2.5:3b"   # tested: much better at using tools than llama3.2 (same size)
+MODEL = ai_backend.LOCAL_MODEL   # used on the Mac; the website uses Groq (see ai_backend.py)
 
 
 # ---------- Part 1: The tool (a normal Python function) ----------
@@ -64,17 +60,15 @@ def run_agent(question, show=print):
 
     for step in range(5):  # safety limit: at most 5 rounds
         # Ask the AI. We also show it the toolbox, so it knows the calculator exists.
-        response = ollama.chat(model=MODEL, messages=messages,
-                               tools=[calculate, get_financials, search_reports], keep_alive="1h")
-        messages.append(response.message)
+        reply, text, calls = ai_backend.chat(messages, tools=[calculate, get_financials, search_reports])
+        messages.append(reply)
 
         # Did the AI decide to use a tool?
-        if not response.message.tool_calls:
-            show(f"✅ FINAL ANSWER: {response.message.content}")
-            return response.message.content
+        if not calls:
+            show(f"✅ FINAL ANSWER: {text}")
+            return text
 
-        for call in response.message.tool_calls:
-            name, args = call.function.name, call.function.arguments
+        for call_id, name, args in calls:
             show(f"🤔 AI decides: use the '{name}' tool with {args}")
             try:
                 result = TOOLS[name](**args)
@@ -82,7 +76,7 @@ def run_agent(question, show=print):
                 result = f"Tool error: {error}. Get the real numbers first, then try again."
             show(f"🧮 Tool result: {result}")
             # Hand the result back to the AI so it can finish its answer
-            messages.append({"role": "tool", "content": str(result), "tool_name": name})
+            messages.append(ai_backend.tool_result(call_id, name, result))
 
     return "Sorry, I couldn't finish that question in 5 steps. Please try asking it more simply."
 

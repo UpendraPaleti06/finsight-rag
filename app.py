@@ -7,8 +7,9 @@ import plotly.graph_objects as go
 import streamlit as st
 import yfinance as yf
 
+import ai_backend
 from companies import (ALL, COUNTRIES, company_name, country_of, flag, is_us_sec, market_status, money, price,
-                       quote, search, watchlist, yearly_results)
+                       quote, search, usd_rate, watchlist, world_overview, yearly_results)
 from finsight_agent import MODEL, ai_available, run_agent
 from news import ago, ai_brief, big_moves, highlights, short_name, timeline
 
@@ -111,6 +112,57 @@ def find(query, country):
     return search(query, country)
 
 
+@st.cache_data(ttl=900)          # world markets and currencies: refresh at most every 15 minutes
+def world():
+    return world_overview()
+
+
+@st.cache_data(ttl=900)
+def dollar(currency):
+    return usd_rate(currency)
+
+
+@st.cache_data(ttl=3600, show_spinner=False)
+def outlook(symbol, _facts):
+    """Remembered per company for an hour (the underscore tells Streamlit not to compare the long facts text)."""
+    return ai_backend.ask(OUTLOOK_PROMPT + _facts)
+
+
+OUTLOOK_PROMPT = (
+    "Using ONLY the facts below, write a short outlook in exactly this format:\n"
+    "Positive signs:\n- (3 points, each with the fact behind it)\n"
+    "Risks:\n- (3 points, each with the fact behind it)\n"
+    "What to watch next:\n- (2 points, for example upcoming results, currency moves or government decisions)\n"
+    "Overall mood: one word (Positive, Mixed or Cautious), then one sentence why.\n"
+    "Never promise what the share price will do and never say buy or sell. No markdown headings or bold.\n\nFacts:\n"
+)
+
+
+def split_outlook(text):
+    """Split the AI's outlook into parts, so each gets its own coloured box."""
+    parts, section = {"positive": [], "risks": [], "watch": [], "mood": ""}, None
+    for line in text.splitlines():
+        clean = line.strip().strip("*").strip()
+        low = clean.lower()
+        if low.startswith("positive signs"):
+            section = "positive"
+        elif low.startswith("risks"):
+            section = "risks"
+        elif low.startswith("what to watch"):
+            section = "watch"
+        elif low.startswith("overall mood"):
+            parts["mood"], section = clean.split(":", 1)[-1].strip(), "mood"
+        elif clean and section in ("positive", "risks", "watch"):
+            parts[section].append(clean.lstrip("-•* ").strip())
+        elif clean and section == "mood":
+            parts["mood"] += " " + clean
+    return parts
+
+
+def strength(change):
+    return "stronger" if change > 0 else "weaker"
+
+
 def style(fig, height=340):
     """One consistent, quiet chart style: thin grid, no clutter, hover tooltips."""
     fig.update_layout(height=height, margin=dict(l=10, r=10, t=10, b=10), template="plotly_dark",
@@ -121,6 +173,19 @@ def style(fig, height=340):
     fig.update_yaxes(gridcolor=GRID, color=MUTED, zeroline=True, zerolinecolor=GRID)
     return fig
 
+
+# ---------- Today's world markets and the US dollar (from Market Insights) ----------
+with st.expander("🌍 Today's world markets and the US dollar", expanded=True):
+    markets, currencies = world()
+    if markets:
+        for col, (label, level, change) in zip(st.columns(len(markets)), markets):
+            col.metric(label, f"{level:,.0f}", f"{change:+.1f}% today")
+    if currencies:
+        st.caption("How much 1 US dollar buys, and how the dollar moved over the past year "
+                   "(arrow up: the dollar got stronger).")
+        for col, (label, code, rate, change) in zip(st.columns(len(currencies)), currencies):
+            col.metric(f"{label} ({code})", f"{rate:,.2f}", f"{change:+.1f}% in 1 year", delta_color="off",
+                       help=f"1 US dollar buys {rate:,.2f} {code}. Over the past year the dollar got {strength(change)}.")
 
 # ---------- Pick a country, then a company (or search by name) ----------
 country_col, search_col = st.columns([2, 3])
@@ -193,6 +258,20 @@ with dashboard_tab:
         c2.metric("Market value", money(s["market_cap"], cur) if s["market_cap"] else "—")
         c3.metric("Today's high", price(s["high"], cur))
         c4.metric("Today's low", price(s["low"], cur))
+
+        # The US dollar check: trade is priced in dollars, so show the dollar price and the dollar's direction
+        fx = dollar(cur)
+        if fx:
+            year_change = (fx["now"] / fx["year_ago"] - 1) * 100
+            month_change = (fx["now"] / fx["month_ago"] - 1) * 100
+            d1, d2, d3 = st.columns(3)
+            d1.metric("💵 Share price in US dollars", price(s["price"] / fx["now"], "USD"))
+            d2.metric("1 US dollar buys", f"{fx['now']:,.2f} {cur}")
+            d3.metric(f"US dollar vs {cur} over 1 year", f"{year_change:+.1f}%",
+                      f"{month_change:+.1f}% in the past month", delta_color="off")
+            st.caption(f"Over the past year the US dollar got {strength(year_change)} against the {cur}. "
+                       f"A stronger dollar makes this share cheaper for dollar investors, and often helps companies "
+                       f"that sell abroad in dollars.")
 
         ranges = {"1 day": ("1d", "5m"), "1 month": ("1mo", "1h"), "1 year": ("1y", "1d"), "5 years": ("5y", "1wk")}
         chosen = st.segmented_control("Time range", list(ranges), default="1 year", key="range") or "1 year"
@@ -321,10 +400,55 @@ with dashboard_tab:
                 st.markdown(f"{'📈' if change > 0 else '📉'} **{day:%d %b %Y}** — share price "
                             f"{'jumped' if change > 0 else 'fell'} **{change:+.1f}%** in one day")
 
+    # ---------- AI outlook: positive signs, risks and what to watch (from Market Insights) ----------
+    st.markdown("#### 🔮 AI outlook · positive signs, risks and what to watch")
+    if not ai_on():
+        st.info("🤖 The AI outlook is switched off because no AI is connected right now.")
+    else:
+        groups = news_timeline(name)
+        headlines = [f"- ({ago(s['hours_ago'])}) {s['title']} [{s['source']}]"
+                     for _, group in groups[:4] for s in group][:30]
+        try:
+            q = stock_summary(symbol)
+            price_fact = f"Share price {q['price']:,.2f} {q['currency']} ({(q['price'] / q['previous'] - 1) * 100:+.2f}% today)"
+            fx = dollar(q["currency"])
+            if fx:
+                price_fact += (f"; 1 US dollar = {fx['now']:,.2f} {q['currency']}, dollar "
+                               f"{(fx['now'] / fx['year_ago'] - 1) * 100:+.1f}% over 1 year")
+        except Exception:
+            price_fact = "Share price not available"
+        growth_rows = "; ".join(f"FY{r['Fiscal year']}: revenue {money(r['Revenue'], cur)}, net income "
+                                f"{money(r['Net income'], cur) if not pd.isna(r['Net income']) else 'n/a'}"
+                                for _, r in table.tail(4).iterrows()) if not table.empty else "no yearly results"
+        facts = (f"Company: {name} ({symbol}), country: {home}\n{price_fact}\nYearly results: {growth_rows}\n"
+                 "Recent headlines:\n" + "\n".join(headlines))
+        with st.spinner("The AI is reading the numbers and the news…"):
+            try:
+                parts = split_outlook(outlook(symbol, facts))
+            except Exception as error:
+                parts = None
+                st.warning(str(error))
+        if parts:
+            if parts["mood"]:
+                word = parts["mood"].split()[0].strip(".,–-:").lower()
+                color = {"positive": "#0aac23", "cautious": "#dc3c3d"}.get(word, "#e76624")
+                reason = parts["mood"].split(" ", 1)[1].lstrip("–-—: ") if " " in parts["mood"] else ""
+                st.markdown(f"Overall mood: <span style='background:{color};color:white;padding:2px 12px;"
+                            f"border-radius:999px;font-weight:700'>{html.escape(word.capitalize())}</span> "
+                            f"&nbsp;{html.escape(reason[:1].upper() + reason[1:])}", unsafe_allow_html=True)
+            o1, o2, o3 = st.columns(3)
+            if parts["positive"]:
+                o1.success("**📈 Positive signs**\n\n" + "\n".join(f"- {p}" for p in parts["positive"]))
+            if parts["risks"]:
+                o2.error("**⚠️ Risks**\n\n" + "\n".join(f"- {p}" for p in parts["risks"]))
+            if parts["watch"]:
+                o3.info("**👀 What to watch next**\n\n" + "\n".join(f"- {p}" for p in parts["watch"]))
+            st.caption("Written by AI from the numbers and headlines above. Signals, not predictions. "
+                       "This is not investment advice.")
+
     st.markdown("#### 🤖 Explain the news")
     if not ai_on():
-        st.info("🤖 The AI news summary runs on a private AI model and is switched off in the online version "
-                "for now. Everything else on this page is live.")
+        st.info("🤖 The AI news summary is switched off because no AI is connected right now.")
     elif st.button(f"Summarise what's going on at {name} (about 1 minute)", key="brief"):
         groups = news_timeline(name)
         with st.spinner("Reading the headlines…"):
@@ -347,15 +471,14 @@ with dashboard_tab:
 # ---------- Tab 2: the AI agent ----------
 with agent_tab:
   if not ai_on():
-    st.info("🤖 **The AI analyst is coming soon to the online version.** It currently runs on a private AI model "
-            "on the developer's computer. Meanwhile, the 📈 Live dashboard tab has live prices, growth charts and news "
-            "for companies in 41 countries.")
+    st.info("🤖 **The AI analyst is resting right now** (no AI is connected). Meanwhile, the 📈 Live dashboard tab "
+            "has live prices, growth charts and news for companies in 41 countries.")
   else:
     us_listed = is_us_sec(symbol)
     if not us_listed:
         st.info(f"{flag(home)} The AI analyst currently reads **US SEC filings** only. Reports from other countries "
                 "are coming next. You can still ask about any US company here.")
-    st.caption(f"Answers use official SEC filings and take about a minute (running {MODEL} on this Mac).")
+    st.caption(f"Answers use official SEC filings (running {ai_backend.model_label()}).")
     if "chat" not in st.session_state:
         st.session_state.chat = []
 

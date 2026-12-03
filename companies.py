@@ -161,9 +161,14 @@ def yearly_results(symbol):
     ticker = yf.Ticker(symbol)
     table = ticker.income_stmt
     try:
-        currency = ticker.info.get("financialCurrency") or "USD"
-    except Exception:
-        currency = "USD"
+        currency = ticker.info.get("financialCurrency")
+    except Exception:   # Yahoo often refuses these details on cloud servers
+        currency = None
+    if not currency:    # fall back to the currency the shares trade in, never a guess of "USD"
+        try:
+            currency = MINOR_UNITS.get(ticker.fast_info["currency"], (ticker.fast_info["currency"], 1))[0]
+        except Exception:
+            currency = "USD"
     if table is None or table.empty or "Total Revenue" not in table.index:
         return [], currency, "Yahoo Finance"
     rows = []
@@ -201,3 +206,44 @@ if __name__ == "__main__":
     print(search("toyota", "Japan")[0][:2])
     print(search("bank", "Saudi Arabia")[0][:2])
     print(yearly_results("7203.T")[1:], yearly_results("7203.T")[0][-1])
+
+
+# ---------- The US dollar and world markets (from Market Insights) ----------
+WORLD_MARKETS = {
+    "^GSPC": "🇺🇸 S&P 500", "^IXIC": "🇺🇸 Nasdaq", "^N225": "🇯🇵 Nikkei 225",
+    "^BSESN": "🇮🇳 Sensex", "^HSI": "🇭🇰 Hang Seng", "^STOXX50E": "🇪🇺 Euro Stoxx 50",
+}
+WORLD_CURRENCIES = {"EUR": "🇪🇺 Euro", "JPY": "🇯🇵 Japanese yen", "INR": "🇮🇳 Indian rupee",
+                    "CNY": "🇨🇳 Chinese yuan", "GBP": "🇬🇧 British pound", "TWD": "🇹🇼 Taiwan dollar"}
+
+
+def usd_rate(currency):
+    """How many units of this currency 1 US dollar buys: now, a month ago and a year ago. None for USD."""
+    if currency == "USD":
+        return None
+    try:
+        hist = yf.Ticker(f"{currency}=X").history(period="1y")["Close"].dropna()
+    except Exception:
+        return None
+    if hist.empty:
+        return None
+    month_ago = hist.iloc[-22] if len(hist) > 22 else hist.iloc[0]
+    return {"now": float(hist.iloc[-1]), "month_ago": float(month_ago), "year_ago": float(hist.iloc[0])}
+
+
+def world_overview():
+    """Today's change for major stock markets, and the US dollar against major currencies."""
+    markets = []
+    for symbol, name in WORLD_MARKETS.items():
+        try:
+            close = yf.Ticker(symbol).history(period="5d")["Close"].dropna()
+            if len(close) >= 2:
+                markets.append((name, float(close.iloc[-1]), (close.iloc[-1] / close.iloc[-2] - 1) * 100))
+        except Exception:
+            pass
+    currencies = []
+    for code, name in WORLD_CURRENCIES.items():
+        rate = usd_rate(code)
+        if rate:
+            currencies.append((name, code, rate["now"], (rate["now"] / rate["year_ago"] - 1) * 100))
+    return markets, currencies
