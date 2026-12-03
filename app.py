@@ -1,6 +1,8 @@
 # app.py - FinSight web app: live dashboard for companies in ~40 countries + the AI research agent
 # Run with: .venv/bin/streamlit run app.py
+import base64
 import html
+import time
 
 import pandas as pd
 import plotly.graph_objects as go
@@ -9,6 +11,7 @@ import yfinance as yf
 
 import ai_backend
 import mascot
+import sounds
 from companies import (ALL, COUNTRIES, company_name, country_of, flag, is_us_sec, market_status, money, price,
                        quote, search, usd_rate, watchlist, world_overview, yearly_results)
 from finsight_agent import MODEL, ai_available, run_agent
@@ -240,7 +243,16 @@ if private:
 name = name or name_of(symbol)
 home = country_of(symbol)
 
-# ---------- Bull or bear: a short animation when a company is opened (plays once per company) ----------
+# ---------- Bull or bear: a short animation with sound when a company is opened (once per company) ----------
+@st.cache_resource
+def mascot_sound(kind):
+    """The sound as text the browser can play directly (a 'data URL'), made once and reused."""
+    data = sounds.bull() if kind == "bull" else sounds.bear()
+    return "data:audio/wav;base64," + base64.b64encode(data).decode()
+
+
+sound_on = st.toggle("🔊 Bull and bear sounds", value=True, key="sound_on",
+                     help="A bull sound plays when a company's price rose this month, a bear sound when it fell.")
 if st.session_state.get("mascot_shown") != symbol:
     st.session_state["mascot_shown"] = symbol
     try:
@@ -248,7 +260,13 @@ if st.session_state.get("mascot_shown") != symbol:
         month_change = (month.iloc[-1] / month.iloc[0] - 1) * 100
         kind = mascot.mood(month_change)
         if kind:
-            st.markdown(mascot.animation_html(kind, short_name(name), month_change), unsafe_allow_html=True)
+            st.markdown(mascot.animation_html(kind, short_name(name), month_change, seed=symbol),
+                        unsafe_allow_html=True)
+            if sound_on:
+                # Play the sound right away. Browsers allow this because the visitor just clicked to pick the company.
+                # The time number makes each script new, so it runs again for the next company.
+                st.html(f"<script>/* {time.time_ns()} */ new Audio('{mascot_sound(kind)}').play().catch(() => {{}});"
+                        "</script>", unsafe_allow_javascript=True)
     except Exception:
         pass   # the animation is a nice extra; never let it break the page
 
