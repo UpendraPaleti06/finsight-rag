@@ -59,9 +59,24 @@ def short_term_outlook(ticker: str) -> str:
     return describe_outlook(ticker, divide)
 
 
+def who_is_trading(ticker: str) -> str:
+    """
+    Who has been buying and selling a company's shares: trading volume and buying vs selling pressure for the
+    last 10, 20 and 30 trading days, company insiders' buys and sales, and the biggest institutional owners.
+
+    Args:
+        ticker: The Yahoo Finance symbol, for example "NVDA" or "RELIANCE.NS"
+
+    Returns:
+        A plain-text summary
+    """
+    from investors import describe
+    return describe(ticker)
+
+
 # A "toolbox": tool name -> the function that does the work
 TOOLS = {"calculate": calculate, "get_financials": get_financials, "search_reports": search_reports,
-         "short_term_outlook": short_term_outlook}
+         "short_term_outlook": short_term_outlook, "who_is_trading": who_is_trading}
 
 
 # ---------- Part 2: The agent loop (think -> use tool -> answer) ----------
@@ -79,6 +94,7 @@ def run_agent(question, show=print):
                                       "short_term_outlook and answer clearly: Rise, Drop or Steady with the chance, "
                                       "the likely range and the tested accuracy. Say plainly these are statistics, "
                                       "not promises, and that seconds can't be predicted.\n"
+                                      "For who has been buying or selling the shares, call who_is_trading.\n"
                                       "5. Finally answer in plain words. Cite passages like [1] and say numbers come "
                                       "from SEC 10-K filings. Only use facts the tools gave you."},
         {"role": "user", "content": question},
@@ -86,7 +102,7 @@ def run_agent(question, show=print):
 
     for step in range(5):  # safety limit: at most 5 rounds
         # Ask the AI. We also show it the toolbox, so it knows the calculator exists.
-        reply, text, calls = ai_backend.chat(messages, tools=[calculate, get_financials, search_reports, short_term_outlook])
+        reply, text, calls = ai_backend.chat(messages, tools=[calculate, get_financials, search_reports, short_term_outlook, who_is_trading])
         messages.append(reply)
 
         # Did the AI decide to use a tool?

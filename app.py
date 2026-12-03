@@ -11,6 +11,8 @@ import yfinance as yf
 
 import ai_backend
 import mascot
+import inus
+import investors
 import mascot3d
 import sounds
 from companies import (ALL, COUNTRIES, company_name, country_of, flag, is_us_sec, market_status, money, price,
@@ -126,6 +128,11 @@ def world():
 @st.cache_data(ttl=900)
 def dollar(currency):
     return usd_rate(currency)
+
+
+@st.cache_data(ttl=600)          # who has been trading: refresh at most every 10 minutes
+def who_is_trading(symbol):
+    return investors.describe(symbol)
 
 
 @st.cache_data(ttl=60)           # short-term outlook: recalculated at most once a minute
@@ -273,6 +280,133 @@ dashboard_tab, agent_tab = st.tabs(["📈 Live dashboard", "🤖 Ask FinSight"])
 
 # ---------- Tab 1: the dashboard ----------
 with dashboard_tab:
+
+    # ---------- INUS: the live agent (a talking gold coin) ----------
+    INUS_PERSONA = ("You are INUS, FinSight's friendly live market agent, a talking gold coin. Talk like a helpful "
+                    "person, short and clear, in plain English. Use ONLY the live facts below and well-known general "
+                    "knowledge; never invent numbers. Never promise what a price will do and never tell anyone to buy "
+                    "or sell: explain trends, risks and what to watch instead. End with one short follow-up question.")
+
+    def month_change_of(sym):
+        """Price change over the past month, the same way everywhere (greeting, buttons, animation)."""
+        q = stock_summary(sym)
+        month = stock_prices(sym, "1mo", "1d", q["divide"]).dropna()
+        return (month.iloc[-1] / month.iloc[0] - 1) * 100
+
+    INUS_CHOICES = {"trend": "📈 The trend in detail", "minute": "⏱️ The next minute",
+                    "buyers": "🏦 Who's buying (10/20/30 days)", "buy": "💰 Is it a good time to buy?"}
+
+    def inus_quick_answer(choice):
+        """Answers for the four buttons, built straight from live data (fast, and no made-up numbers)."""
+        q = stock_summary(symbol)
+        o = short_term(symbol, q["divide"])
+        prices = stock_prices(symbol, "1y", "1d", q["divide"]).dropna()
+        change = lambda days: (prices.iloc[-1] / prices.iloc[-days - 1] - 1) * 100 if len(prices) > days else None
+        month = month_change_of(symbol)
+        today = (q["price"] / q["previous"] - 1) * 100
+        if choice == "trend":
+            parts = [f"Here's the trend for **{short_name(name)}**, from short to long:"]
+            for label, days in (("Today", None), ("Past week", 5), ("Past month", "month"), ("Past 3 months", 63), ("Past year", 250)):
+                value = today if days is None else month if days == "month" else change(days)
+                if value is not None:
+                    arrow = "🟢 up" if value > 0.5 else "🔴 down" if value < -0.5 else "⚪ flat"
+                    parts.append(f"- **{label}:** {arrow} {value:+.1f}%")
+            day = o.get("day")
+            if day:
+                parts.append(f"\nFor the **next trading day** my statistics say **{day['call']}** "
+                             f"({day['chance_up'] * 100:.0f}% chance of a rise), based on {day['data_used']}.")
+            parts.append("\nWhen the short and long trends point the same way, the trend is stronger. "
+                         "When they disagree, the trend may be turning.")
+            return "\n".join(parts)
+        if choice == "minute":
+            market_open, now, _ = market_status(symbol)
+            parts = [("🟢 The market is **open**, so prices are moving right now." if market_open else
+                      "⚪ The market is **closed** right now, so this applies when trading starts again.")]
+            for key, label in (("minute", "Next minute"), ("hour", "Next hour"), ("day", "Next trading day")):
+                r = o.get(key)
+                if r:
+                    word = {"Rise": "▲ Rise", "Drop": "▼ Drop", "Steady": "● Steady"}[r["call"]]
+                    parts.append(f"- **{label}: {word}** · {r['chance_up'] * 100:.0f}% chance of a rise · likely "
+                                 f"{r['low']:,.2f} to {r['high']:,.2f} · tested right {r['accuracy'] * 100:.0f}% of the time")
+            parts.append("\nSteady means it's too close to call. Nobody can truly predict the next minute; "
+                         "50% is a coin toss, so treat this as a weather forecast, not a promise.")
+            return "\n".join(parts)
+        if choice == "buyers":
+            return who_is_trading(symbol).replace("Who has been trading", "Here's who has been trading")
+        lows = prices.min()
+        drop = (prices / prices.cummax() - 1).min() * 100
+        trend_word = "rising" if month > 2 else "falling" if month < -2 else "flat"
+        return (f"I can't tell you to buy or sell, and nobody can promise where a share price goes. "
+                f"But here's what to think about for **{short_name(name)}**:\n"
+                f"- **Trend:** the price has been {trend_word} over the past month ({month:+.1f}%).\n"
+                f"- **Risk:** in the past year its biggest fall from a high was {drop:.1f}%. Could you handle that?\n"
+                f"- **Who's trading:** tap 🏦 to see if buyers or sellers have been in control.\n"
+                f"- **Your plan:** only invest money you won't need soon, and don't put everything into one company.\n\n"
+                f"**Are you thinking short-term (days or weeks) or long-term (years)?** Tell me, and I'll explain "
+                f"what matters for that.")
+
+    @st.fragment
+    def inus_panel():
+        chats = st.session_state.setdefault("inus_chats", {})
+        if symbol not in chats:
+            try:
+                q = stock_summary(symbol)
+                month_change, today = month_change_of(symbol), (q["price"] / q["previous"] - 1) * 100
+                outlook_now = short_term(symbol, q["divide"])
+            except Exception:
+                month_change, today, outlook_now = 0.0, 0.0, None
+            first = inus.greeting(short_name(name), symbol, month_change, today, outlook_now)
+            chats[symbol] = [("assistant", first)]
+            # speak after the bull/bear animation has finished
+            st.session_state["inus_say"] = (first, 9000 if mascot.mood(month_change) else 800)
+        messages = chats[symbol]
+
+        with st.container(border=True, key="inus_box"):
+            left, right = st.columns([1, 4])
+            with left:
+                st.markdown(inus.AVATAR, unsafe_allow_html=True)
+                st.toggle("🗣️ Speak out loud", value=True, key="inus_voice")
+            with right:
+                st.markdown(f"### 🪙 INUS · live agent for {html.escape(short_name(name))}")
+                history = st.container(height=430)
+                for role, text in messages:
+                    with history.chat_message(role, avatar="🪙" if role == "assistant" else "🙂"):
+                        st.markdown(text)
+                clicked = None
+                for col, (key, label) in zip(st.columns(len(INUS_CHOICES)), INUS_CHOICES.items()):
+                    if col.button(label, key=f"inus-{key}", width="stretch"):
+                        clicked = key
+                with st.form("inus_form", clear_on_submit=True, border=False):
+                    c1, c2 = st.columns([6, 1])
+                    typed = c1.text_input("Ask INUS anything", label_visibility="collapsed",
+                                          placeholder=f"Ask INUS anything about {short_name(name)}…")
+                    sent = c2.form_submit_button("Send", width="stretch")
+
+        question = INUS_CHOICES[clicked] if clicked else (typed.strip() if sent and typed.strip() else None)
+        if question:
+            messages.append(("user", question))
+            with st.spinner("INUS is checking the live data…"):
+                try:
+                    if clicked:
+                        answer = inus_quick_answer(clicked)
+                    elif ai_on():
+                        facts = "\n\n".join(inus_quick_answer(k) for k in ("trend", "minute", "buyers"))
+                        talk = [{"role": "system", "content": INUS_PERSONA + f"\n\nLive facts about {name} ({symbol}):\n" + facts}]
+                        talk += [{"role": r, "content": t} for r, t in messages[-8:]]
+                        answer = ai_backend.chat(talk)[1] or "Sorry, I couldn't think of an answer. Please ask again."
+                    else:
+                        answer = "My AI brain is resting right now, but the four buttons above still work."
+                except Exception:
+                    answer = "Sorry, I couldn't get the live data just now. Please try again in a minute."
+            messages.append(("assistant", answer))
+            st.session_state["inus_say"] = (answer, 0)
+            st.rerun(scope="fragment")
+
+        said = st.session_state.pop("inus_say", None)
+        if said and st.session_state.get("inus_voice", True):
+            st.html(inus.speak_html(said[0], uid=str(time.time_ns()), delay_ms=said[1]), unsafe_allow_javascript=True)
+
+    inus_panel()
 
     @st.fragment(run_every="5m")  # this part of the page refreshes itself every 5 minutes
     def live_stock():
