@@ -1,12 +1,15 @@
 # sec_data.py - Step 3: get real company numbers from the SEC's free API
+import os
 from datetime import date
 from pathlib import Path
 
 import requests
 
-# The SEC asks every visitor to say who they are. Read it from the private .env file.
-ENV = dict(line.split("=", 1) for line in Path(__file__).with_name(".env").read_text().splitlines() if "=" in line)
-HEADERS = {"User-Agent": ENV["SEC_USER_AGENT"].strip()}
+# The SEC asks every visitor to say who they are. On the website this comes from Streamlit's secret settings
+# (an environment variable); on the Mac from the private .env file. Neither is ever uploaded to GitHub.
+_env_file = Path(__file__).with_name(".env")
+ENV = dict(line.split("=", 1) for line in _env_file.read_text().splitlines() if "=" in line) if _env_file.exists() else {}
+HEADERS = {"User-Agent": (os.environ.get("SEC_USER_AGENT") or ENV.get("SEC_USER_AGENT", "FinSight educational app")).strip()}
 
 # Companies label the same number in different ways, so we try each label.
 METRICS = {
@@ -22,7 +25,10 @@ _facts = {}  # ticker -> all of its SEC numbers, so we download each company onl
 def get_cik(ticker):
     """Turn a stock ticker like 'AAPL' into the SEC's id number for that company."""
     if not _ciks:
-        data = requests.get("https://www.sec.gov/files/company_tickers.json", headers=HEADERS, timeout=30).json()
+        try:
+            data = requests.get("https://www.sec.gov/files/company_tickers.json", headers=HEADERS, timeout=30).json()
+        except Exception:
+            return None   # SEC unreachable or refused us: callers fall back to other data instead of crashing
         for company in data.values():
             _ciks[company["ticker"]] = company["cik_str"]
             _names[company["ticker"]] = company["title"]
@@ -41,7 +47,10 @@ def get_history(ticker, metric):
         return []
     if ticker not in _facts:
         url = f"https://data.sec.gov/api/xbrl/companyfacts/CIK{cik:010d}.json"
-        _facts[ticker] = requests.get(url, headers=HEADERS, timeout=60).json()["facts"].get("us-gaap", {})
+        try:
+            _facts[ticker] = requests.get(url, headers=HEADERS, timeout=60).json()["facts"].get("us-gaap", {})
+        except Exception:
+            return []
     years = {}  # end date of the fiscal year -> value
     for label in METRICS[metric]:
         for row in _facts[ticker].get(label, {}).get("units", {}).get("USD", []):

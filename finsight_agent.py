@@ -4,6 +4,14 @@ import ollama
 from reports import search_reports    # Step 4: our third tool searches annual reports (RAG)
 from sec_data import get_financials   # Step 3: our second tool lives in sec_data.py
 
+def ai_available():
+    """True when Ollama is running on this computer. It isn't on the free website, so AI features switch off there."""
+    try:
+        return any(m.model.startswith(MODEL) for m in ollama.list().models)
+    except Exception:
+        return False
+
+
 MODEL = "qwen2.5:3b"   # tested: much better at using tools than llama3.2 (same size)
 
 

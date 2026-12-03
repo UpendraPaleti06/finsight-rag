@@ -9,7 +9,7 @@ import yfinance as yf
 
 from companies import (ALL, COUNTRIES, company_name, country_of, flag, is_us_sec, market_status, money, price,
                        quote, search, watchlist, yearly_results)
-from finsight_agent import MODEL, run_agent
+from finsight_agent import MODEL, ai_available, run_agent
 from news import ago, ai_brief, big_moves, highlights, short_name, timeline
 
 st.set_page_config(page_title="FinSight", page_icon="📊", layout="wide")
@@ -94,6 +94,11 @@ def growth_table(symbol):
 @st.cache_data(ttl=24 * 3600)
 def name_of(symbol):
     return company_name(symbol)
+
+
+@st.cache_data(ttl=600)
+def ai_on():
+    return ai_available()
 
 
 @st.cache_data(ttl=300)          # news: refresh at most every 5 minutes
@@ -317,7 +322,10 @@ with dashboard_tab:
                             f"{'jumped' if change > 0 else 'fell'} **{change:+.1f}%** in one day")
 
     st.markdown("#### 🤖 Explain the news")
-    if st.button(f"Summarise what's going on at {name} (about 1 minute)", key="brief"):
+    if not ai_on():
+        st.info("🤖 The AI news summary runs on a private AI model and is switched off in the online version "
+                "for now. Everything else on this page is live.")
+    elif st.button(f"Summarise what's going on at {name} (about 1 minute)", key="brief"):
         groups = news_timeline(name)
         with st.spinner("Reading the headlines…"):
             summary = ai_brief(name, groups, MODEL)
@@ -338,6 +346,11 @@ with dashboard_tab:
 
 # ---------- Tab 2: the AI agent ----------
 with agent_tab:
+  if not ai_on():
+    st.info("🤖 **The AI analyst is coming soon to the online version.** It currently runs on a private AI model "
+            "on the developer's computer. Meanwhile, the 📈 Live dashboard tab has live prices, growth charts and news "
+            "for companies in 41 countries.")
+  else:
     us_listed = is_us_sec(symbol)
     if not us_listed:
         st.info(f"{flag(home)} The AI analyst currently reads **US SEC filings** only. Reports from other countries "
